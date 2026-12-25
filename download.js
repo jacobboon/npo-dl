@@ -1,6 +1,5 @@
 import { deleteFile, fileExists, getVideoPath, runCommand, sleep } from "./utils.js";
 
-const videoPath = getVideoPath();
 import os from "node:os";
 
 async function downloadFromID(information) {
@@ -12,17 +11,13 @@ async function downloadFromID(information) {
 
   console.log(filename);
 
-  const combinedFileName = videoPath + filename + ".mkv";
+  const combinedFileName = getVideoPath() + filename + ".mkv";
   if (await fileExists(combinedFileName)) {
     console.log("File already downloaded");
     return combinedFileName;
   }
 
-  console.log(information);
-
   filename = await downloadMpd(information.mpdUrl.toString(), filename);
-
-  console.log(filename);
 
   let key = null;
 
@@ -45,7 +40,7 @@ async function downloadMpd(mpdUrl, filename) {
     "-f",
     "bv,ba",
     "-P",
-    videoPath,
+    getVideoPath(),
     "-o",
     filenameFormat,
     mpdUrl,
@@ -54,11 +49,11 @@ async function downloadMpd(mpdUrl, filename) {
 }
 
 async function decryptFiles(filename, key, subtitles) {
-  //console.log(videoPath);
+  //console.log(getVideoPath());
   const encryptedFilename = "encrypted#" + filename;
 
-  const mp4File = videoPath + encryptedFilename + ".mp4";
-  const m4aFile = videoPath + encryptedFilename + ".m4a";
+  const mp4File = getVideoPath() + encryptedFilename + ".mp4";
+  const m4aFile = getVideoPath() + encryptedFilename + ".m4a";
 
   if (key != null) {
     key = key.split(":")[1];
@@ -82,17 +77,36 @@ async function decryptFiles(filename, key, subtitles) {
 }
 
 async function combineVideoAndAudio(filename, video, audio, key, subtitles) {
-  const combinedFileName = videoPath + filename + ".mkv";
+  const combinedFileName = getVideoPath() + filename + ".mkv";
   const decrypt = key != null ? ["-decryption_key", key] : [];
   // subtitles are unencrypted WebVTT files that ffmpeg reads straight from their URL
-  const args = [...decrypt, "-i", video, ...decrypt, "-i", audio];
+  // without -xerror ffmpeg can exit with 0 after a read error, leaving an empty video
+  const args = [
+    "-xerror",
+    "-hide_banner",
+    "-loglevel",
+    "warning",
+    "-stats",
+    ...decrypt,
+    "-i",
+    video,
+    ...decrypt,
+    "-i",
+    audio,
+  ];
   subtitles.forEach(({ location }) => args.push("-i", location));
   args.push("-map", "0:v", "-map", "1:a");
   subtitles.forEach(({ iso, name }, i) => {
     args.push("-map", `${i + 2}`, `-metadata:s:s:${i}`, `language=${iso}`, `-metadata:s:s:${i}`, `title=${name}`);
   });
   args.push("-c", "copy", combinedFileName);
-  return await runCommand("ffmpeg", args, combinedFileName);
+  try {
+    return await runCommand("ffmpeg", args, combinedFileName);
+  } catch (error) {
+    // a partial file would be seen as "already downloaded" on the next run
+    if (await fileExists(combinedFileName)) await deleteFile(combinedFileName);
+    throw error;
+  }
 }
 
 export { downloadFromID };

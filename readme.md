@@ -57,6 +57,12 @@ deno install
 deno cli.js download <url>
 ```
 
+videos and cached keys are saved in `./videos`, use `-o` to choose another folder
+
+```bash
+deno cli.js download -o ~/Videos/npo <url>
+```
+
 ## creating binary
 
 ```bash

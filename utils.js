@@ -1,5 +1,5 @@
 import { join, resolve } from "node:path";
-import { promises } from "node:fs";
+import { mkdirSync, promises } from "node:fs";
 import { unlink } from "node:fs/promises";
 import { spawn } from "node:child_process";
 
@@ -12,8 +12,15 @@ function parseBoolean(str) {
   throw new Error("Invalid boolean string");
 }
 
+let videoPath = resolve("./videos") + "/";
+
 function getVideoPath() {
-  return resolve("./videos") + "/";
+  return videoPath;
+}
+
+function setVideoPath(path) {
+  videoPath = join(resolve(path), "/");
+  mkdirSync(join(videoPath, "keys"), { recursive: true });
 }
 
 const fileExists = async (path) => !!(await promises.stat(path).catch(() => false));
@@ -34,22 +41,12 @@ async function deleteFile(path) {
 
 async function runCommand(command, args, result) {
   return await new Promise((success, reject) => {
-    const cmd = spawn(command, args);
-    const stdout = cmd.stdout;
-    let stdoutData = null;
-
-    stdout.on("end", () => {
-      console.log(`finished: ${command} ${args}`);
-      success(result);
-    });
-
-    stdout.on("readable", () => {
-      stdoutData = stdout.read();
-      if (stdoutData != null) console.log(stdoutData + `\t [${result}]`);
-    });
-
-    cmd.stderr.on("error", (data) => {
-      reject(data);
+    // inherit the terminal, so the tools can update their progress on one line
+    const cmd = spawn(command, args, { stdio: ["ignore", "inherit", "inherit"] });
+    cmd.on("error", reject);
+    cmd.on("close", (code) => {
+      if (code === 0) success(result);
+      else reject(new Error(`${command} failed (exit code ${code})`));
     });
   });
 }
@@ -62,4 +59,4 @@ function getKeyPath(filename) {
   return join(getVideoPath(), "/keys/", filename + ".json");
 }
 
-export { deleteFile, fileExists, getKeyPath, getVideoPath, parseBoolean, runCommand, sleep };
+export { deleteFile, fileExists, getKeyPath, getVideoPath, parseBoolean, runCommand, setVideoPath, sleep };

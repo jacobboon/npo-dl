@@ -1,8 +1,8 @@
 import { XMLParser } from "fast-xml-parser";
 import getWvKeys from "./getwvkeys.js";
-import { existsSync, mkdirSync, readFileSync, writeFile } from "node:fs";
+import { readFileSync, writeFile } from "node:fs";
 import process from "node:process";
-import { fileExists, getKeyPath, getVideoPath } from "./utils.js";
+import { fileExists, getKeyPath } from "./utils.js";
 import axios from "axios";
 
 const options = {
@@ -21,13 +21,6 @@ if (!authKey) {
     "GETWVKEYS_API_KEY is not set, enter key from https://getwvkeys.cc/me",
   );
   process.exit(1);
-}
-
-const videoPath = getVideoPath();
-
-if (!existsSync(videoPath)) {
-  mkdirSync(videoPath);
-  mkdirSync(videoPath + "/keys");
 }
 
 const api = "https://npo.nl/start/api/domain";

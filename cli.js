@@ -2,6 +2,7 @@
 import { getEpisodesData, getInformation } from "./npo-dl.js";
 import { Command } from "commander";
 import { downloadFromID } from "./download.js";
+import { setVideoPath } from "./utils.js";
 import process from "node:process";
 import { writeFile } from "node:fs";
 
@@ -41,8 +42,13 @@ async function processEpisodes(episodesData, keysOnly = false) {
     console.log("Downloading and decrypting episodes...");
     const result = [];
     for (const information of episodesInformation) {
-      const downloaded = await downloadFromID(information);
-      result.push(downloaded);
+      try {
+        result.push(await downloadFromID(information));
+      } catch (error) {
+        console.error(`✗ ${information.filename}: ${error.message}`);
+        process.exitCode = 1;
+        result.push(null);
+      }
     }
     return result;
   }
@@ -52,8 +58,10 @@ program.command("download")
   .description("download episode(s), season, or entire series")
   .argument("<url>", "URL of the episode, season, or series")
   .option("-k, --keys-only", "retrieve DRM keys only (no download)")
+  .option("-o, --output <dir>", "folder for the videos and cached keys", "./videos")
   .action(async (url, options) => {
     try {
+      setVideoPath(options.output);
       const episodesData = await getEpisodesData(url);
 
       // Detect content type
@@ -84,7 +92,7 @@ program.command("download")
           }
         });
       } else {
-        console.log(`\n✓ Downloaded ${result.filter((r) => r).length} episode(s)`);
+        console.log(`\n✓ Downloaded ${result.filter((r) => r).length} of ${result.length} episode(s)`);
       }
     } catch (error) {
       console.error("Error:", error.message);
@@ -105,6 +113,9 @@ Examples:
 
   # Download all seasons of a series
   deno -A cli.js download https://npo.nl/start/serie/sluipschutters
+
+  # Download to another folder
+  deno -A cli.js download -o ~/Videos/npo https://npo.nl/start/afspelen/sluipschutters_184
 
   # Get DRM keys only (no download)
   deno -A cli.js download --keys-only https://npo.nl/start/afspelen/sluipschutters_184`,

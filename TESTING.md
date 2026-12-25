@@ -9,7 +9,7 @@ This document describes how to run tests and set up CI/CD for this project.
 Unit tests verify core functionality using mocked data. **No network access required.**
 
 ```bash
-deno test tests/unit.test.js
+deno test -A tests/unit.test.js
 ```
 
 **What's tested:**
@@ -20,6 +20,8 @@ deno test tests/unit.test.js
 - Episode/season number parsing
 - License URL handling
 - Data validation
+- Output folder
+- Failed merges
 
 **Run in CI:** Automatically on every push to `main`
 

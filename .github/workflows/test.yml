@@ -19,7 +19,7 @@ jobs:
           deno-version: v2.2.3
 
       - name: Run Unit Tests
-        run: deno test --allow-read --allow-write tests/unit.test.js
+        run: deno test -A tests/unit.test.js
 
       - name: Verify Code Format
         run: deno fmt --check

@@ -3,7 +3,9 @@
  * Tests core functionality without requiring network access
  */
 
-import { assertEquals } from "jsr:@std/assert";
+import { assertEquals, assertRejects } from "jsr:@std/assert";
+import { downloadFromID } from "../download.js";
+import { fileExists, getKeyPath, getVideoPath, setVideoPath } from "../utils.js";
 
 // Mock data and functions
 const mockEpisodeData = {
@@ -284,6 +286,59 @@ Deno.test("Episode data validation", () => {
 
   assertEquals(validateEpisodeData(validData), true);
   assertEquals(validateEpisodeData(invalidData), false);
+});
+
+/**
+ * Test: Output folder
+ * Verifies that videos and keys go to the chosen folder, also when it does not exist yet
+ */
+Deno.test("setVideoPath creates the chosen folder and moves videos and keys there", async () => {
+  const originalPath = getVideoPath();
+  const tempDir = await Deno.makeTempDir();
+  try {
+    setVideoPath(`${tempDir}/new/npo`);
+    assertEquals(getVideoPath(), `${tempDir}/new/npo/`);
+    assertEquals(getKeyPath("episode"), `${tempDir}/new/npo/keys/episode.json`);
+    assertEquals(await fileExists(`${tempDir}/new/npo/keys`), true);
+  } finally {
+    setVideoPath(originalPath);
+    await Deno.remove(tempDir, { recursive: true });
+  }
+});
+
+/**
+ * Test: Failed merge
+ * Verifies that a failing ffmpeg does not cost the downloaded files or leave a partial video
+ */
+Deno.test("a failed merge keeps the source files and removes the partial video", async () => {
+  const originalPath = getVideoPath();
+  const originalEnvPath = Deno.env.get("PATH");
+  const tempDir = await Deno.makeTempDir();
+  const sources = [`${tempDir}/encrypted#episode.mp4`, `${tempDir}/encrypted#episode.m4a`];
+  try {
+    // fake tools: yt-dlp succeeds, ffmpeg writes a partial file (its last argument) and fails
+    await Deno.writeTextFile(`${tempDir}/yt-dlp`, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    await Deno.writeTextFile(
+      `${tempDir}/ffmpeg`,
+      '#!/bin/sh\nfor last; do :; done\necho partial > "$last"\nexit 1\n',
+      { mode: 0o755 },
+    );
+    for (const source of sources) await Deno.writeTextFile(source, "source");
+    Deno.env.set("PATH", `${tempDir}:${originalEnvPath}`);
+    setVideoPath(tempDir);
+
+    await assertRejects(
+      () => downloadFromID({ filename: "episode", mpdUrl: "unused", wideVineKeyResponse: null }),
+      Error,
+      "ffmpeg failed",
+    );
+    for (const source of sources) assertEquals(await fileExists(source), true);
+    assertEquals(await fileExists(`${tempDir}/episode.mkv`), false);
+  } finally {
+    Deno.env.set("PATH", originalEnvPath);
+    setVideoPath(originalPath);
+    await Deno.remove(tempDir, { recursive: true });
+  }
 });
 
 console.log("✅ All unit tests passed!");
