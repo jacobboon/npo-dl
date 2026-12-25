@@ -3,7 +3,7 @@
  * Tests core functionality without requiring network access
  */
 
-import { assertEquals, assertRejects } from "jsr:@std/assert";
+import { assertEquals, assertRejects } from "@std/assert";
 import { downloadFromID } from "../download.js";
 import { fileExists, getKeyPath, getVideoPath, retry, setVideoPath } from "../utils.js";
 

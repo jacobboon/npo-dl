@@ -1,7 +1,8 @@
 {
-  "version": "4",
+  "version": "5",
   "specifiers": {
     "jsr:@std/assert@*": "1.0.19",
+    "jsr:@std/assert@^1.0.19": "1.0.19",
     "jsr:@std/internal@^1.0.12": "1.0.12",
     "npm:axios@^1.15.0": "1.15.0",
     "npm:commander@^14.0.3": "14.0.3",
@@ -90,7 +91,8 @@
         "fast-xml-builder",
         "path-expression-matcher",
         "strnum"
-      ]
+      ],
+      "bin": true
     },
     "follow-redirects@1.16.0": {
       "integrity": "sha512-y5rN/uOsadFT/JfYwhxRS5R7Qce+g3zG97+JrtFZlC9klX/W5hD7iiLzScI4nZqUS7DNUdhPgw4xI8W2LuXlUw=="
@@ -172,6 +174,7 @@
   },
   "workspace": {
     "dependencies": [
+      "jsr:@std/assert@^1.0.19",
       "npm:axios@^1.15.0",
       "npm:commander@^14.0.3",
       "npm:fast-xml-parser@^5.5.12"

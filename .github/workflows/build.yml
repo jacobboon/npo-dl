@@ -28,7 +28,7 @@ jobs:
       - name: Setup deno
         uses: denoland/setup-deno@v2
         with:
-          deno-version: v2.2.3
+          deno-version: v2.9.10
       - name: Install dependencies
         run: deno install --entrypoint cli.js
       - name: Compile Deno
