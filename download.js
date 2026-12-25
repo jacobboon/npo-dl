@@ -1,4 +1,4 @@
-import { deleteFile, fileExists, getVideoPath, runCommand, sleep } from "./utils.js";
+import { deleteFile, fileExists, getVideoPath, retry, runCommand, sleep } from "./utils.js";
 
 import os from "node:os";
 
@@ -45,7 +45,7 @@ async function downloadMpd(mpdUrl, filename) {
     filenameFormat,
     mpdUrl,
   ];
-  return await runCommand("yt-dlp", args, filename);
+  return await retry(() => runCommand("yt-dlp", args, filename), [10_000, 30_000, 60_000]);
 }
 
 async function decryptFiles(filename, key, subtitles) {

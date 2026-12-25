@@ -55,8 +55,23 @@ const sleep = (milliseconds) => {
   return new Promise((success) => setTimeout(success, milliseconds));
 };
 
+// runs action again after each pause (in milliseconds) while it keeps failing
+async function retry(action, pauses) {
+  for (const pause of pauses) {
+    try {
+      return await action();
+    } catch (error) {
+      // the program is not installed, so trying again cannot help
+      if (error.code === "ENOENT") throw error;
+      console.warn(`${error.message}, trying again in ${pause / 1000} seconds`);
+      await sleep(pause);
+    }
+  }
+  return await action();
+}
+
 function getKeyPath(filename) {
   return join(getVideoPath(), "/keys/", filename + ".json");
 }
 
-export { deleteFile, fileExists, getKeyPath, getVideoPath, parseBoolean, runCommand, setVideoPath, sleep };
+export { deleteFile, fileExists, getKeyPath, getVideoPath, parseBoolean, retry, runCommand, setVideoPath, sleep };

@@ -5,7 +5,7 @@
 
 import { assertEquals, assertRejects } from "jsr:@std/assert";
 import { downloadFromID } from "../download.js";
-import { fileExists, getKeyPath, getVideoPath, setVideoPath } from "../utils.js";
+import { fileExists, getKeyPath, getVideoPath, retry, setVideoPath } from "../utils.js";
 
 // Mock data and functions
 const mockEpisodeData = {
@@ -339,6 +339,30 @@ Deno.test("a failed merge keeps the source files and removes the partial video",
     setVideoPath(originalPath);
     await Deno.remove(tempDir, { recursive: true });
   }
+});
+
+/**
+ * Test: Retries
+ * Verifies that a temporary failure is retried, but not forever and not for a missing program
+ */
+Deno.test("retry recovers from temporary failures and gives up on permanent ones", async () => {
+  let calls = 0;
+  const failUntil = (success, error = new Error("no network")) => () => {
+    calls++;
+    return calls < success ? Promise.reject(error) : Promise.resolve("done");
+  };
+
+  assertEquals(await retry(failUntil(3), [0, 0, 0]), "done");
+  assertEquals(calls, 3);
+
+  calls = 0;
+  await assertRejects(() => retry(failUntil(Infinity), [0, 0, 0]), Error, "no network");
+  assertEquals(calls, 4);
+
+  calls = 0;
+  const missing = Object.assign(new Error("not found"), { code: "ENOENT" });
+  await assertRejects(() => retry(failUntil(Infinity, missing), [0, 0, 0]), Error, "not found");
+  assertEquals(calls, 1);
 });
 
 console.log("✅ All unit tests passed!");

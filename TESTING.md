@@ -22,6 +22,7 @@ deno test -A tests/unit.test.js
 - Data validation
 - Output folder
 - Failed merges
+- Retries
 
 **Run in CI:** Automatically on every push to `main`
 
