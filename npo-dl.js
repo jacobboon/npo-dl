@@ -57,6 +57,8 @@ function getUrlType(url) {
   // /start/afspelen/<episode> or /start/serie/<series>[/<season>[/<episode>]], optionally ending in /afspelen
   const parts = new URL(url).pathname.split("/").filter(Boolean);
   if (parts.at(-1) === "afspelen" && parts.length > 2) parts.pop();
+  // NPO's current season URLs are /start/serie/<series>/afleveringen[/<season>]
+  if (parts[1] === "serie" && parts[3] === "afleveringen") parts.splice(3, 1);
   if (parts[1] === "afspelen" && parts.length === 3) {
     return { urlType: urlTypes.EPISODE, episodeSlug: parts[2] };
   }
