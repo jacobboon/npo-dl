@@ -30,95 +30,54 @@ if (!existsSync(videoPath)) {
   mkdirSync(videoPath + "/keys");
 }
 
-async function getEmbededJsonData(url) {
-  console.debug(`getEmbededJsonData: ${url}`);
-
-  const response = await axios.get(
-    url,
-  );
-
-  const type_str = 'type="application/json"';
-  const json_start = response.data.indexOf(type_str);
-  const json_end = response.data.lastIndexOf("</script>");
-  const json_str = response.data.substring(
-    json_start + type_str.length + 1,
-    json_end,
-  );
-
-  return JSON.parse(json_str);
-}
+const api = "https://npo.nl/start/api/domain";
 
 const urlTypes = Object.freeze({
   EPISODE: "episode",
   SEASON: "season",
   SERIES: "series",
-  MOVIE: "movie",
 
   UNKNOWN: "unknown",
 });
 
-function getDataFromQueries(queries, queryKey) {
-  const query = queries.find((query) => query.queryKey[0].includes(queryKey));
-  if (query) {
-    return query.state.data;
-  }
-  return null;
-}
-
 async function getSeriesData(seriesSlug) {
-  const seasonRespone = await axios.get(`https://npo.nl/start/api/domain/series-seasons?slug=${seriesSlug}`);
-  const seasonQuery = seasonRespone.data;
-  const episodesData = [];
-
-  const seasonDataPromises = [];
-
-  for (const season of seasonQuery) {
-    const seasonData = getSeasonData(seriesSlug, season.slug);
-    seasonDataPromises.push(seasonData);
-  }
-
-  const seasonData = await Promise.all(seasonDataPromises);
-  for (const season of seasonData) {
-    episodesData.push(...season);
-  }
-
-  return episodesData;
+  const seasons = (await axios.get(`${api}/series-seasons?slug=${seriesSlug}`)).data;
+  const seasonsData = await Promise.all(seasons.map((season) => getSeasonData(season.guid)));
+  return seasonsData.flat();
 }
 
-async function getSeasonData(seriesSlug, seasonSlug) {
-  const embeddedJsonData = await getEmbededJsonData(`https://npo.nl/start/serie/${seriesSlug}/${seasonSlug}`);
-  const dehydratedState = embeddedJsonData.props.pageProps.dehydratedState;
-  const episodesQuery = getDataFromQueries(dehydratedState.queries, "programs:season");
-
-  const episodesDataPromises = [];
-  for (const episode of episodesQuery) {
-    const seriesSlug = episode.series.slug;
-    const seasonSlug = episode.season.slug;
-    const episodeData = getEpisodeData(`https://npo.nl/start/serie/${seriesSlug}/${seasonSlug}/${episode.slug}`);
-    episodesDataPromises.push(episodeData);
+async function getSeasonGuid(seriesSlug, seasonSlug) {
+  const seasons = (await axios.get(`${api}/series-seasons?slug=${seriesSlug}`)).data;
+  const season = seasons.find((season) => season.slug === seasonSlug);
+  if (!season) {
+    throw new Error(`Season "${seasonSlug}" not found in series "${seriesSlug}"`);
   }
-  const episodesData = await Promise.all(episodesDataPromises);
+  return season.guid;
+}
 
-  return episodesData;
+async function getSeasonData(seasonGuid) {
+  const episodes = (await axios.get(`${api}/programs-by-season?guid=${seasonGuid}`)).data;
+  return episodes.map(toEpisodeData);
+}
+
+function getUrlType(url) {
+  // /start/afspelen/<episode> or /start/serie/<series>[/<season>[/<episode>]], optionally ending in /afspelen
+  const parts = new URL(url).pathname.split("/").filter(Boolean);
+  if (parts.at(-1) === "afspelen" && parts.length > 2) parts.pop();
+  if (parts[1] === "afspelen" && parts.length === 3) {
+    return { urlType: urlTypes.EPISODE, episodeSlug: parts[2] };
+  }
+  if (parts[1] === "serie") {
+    const [, , seriesSlug, seasonSlug, episodeSlug] = parts;
+    if (episodeSlug) return { urlType: urlTypes.EPISODE, episodeSlug };
+    if (seasonSlug) return { urlType: urlTypes.SEASON, seriesSlug, seasonSlug };
+    if (seriesSlug) return { urlType: urlTypes.SERIES, seriesSlug };
+  }
+  return { urlType: urlTypes.UNKNOWN };
 }
 
 async function getEpisodesData(url) {
-  const embeddedJsonData = await getEmbededJsonData(url);
-  let urlType = urlTypes.UNKNOWN;
-  const query = embeddedJsonData.query;
-  if (Object.hasOwn(query, "seriesSlug")) {
-    urlType = urlTypes.SERIES;
-    if (Object.hasOwn(query, "seasonSlug")) {
-      urlType = urlTypes.SEASON;
-      if (query.seasonSlug.length > 1) {
-        urlType = urlTypes.EPISODE;
-      }
-    }
-  } else if (Object.hasOwn(query, "programSlug")) {
-    urlType = urlTypes.EPISODE;
-  }
-
-  const seriesSlug = query.seriesSlug;
+  const { urlType, seriesSlug, seasonSlug, episodeSlug } = getUrlType(url);
 
   console.log(`urlType: ${urlType}`);
 
@@ -127,24 +86,23 @@ async function getEpisodesData(url) {
     return await getSeriesData(seriesSlug);
   } else if (urlType === urlTypes.SEASON) {
     console.log("getting season data");
-    return await getSeasonData(seriesSlug, query.seasonSlug[0]);
+    return await getSeasonData(await getSeasonGuid(seriesSlug, seasonSlug));
   } else if (urlType === urlTypes.EPISODE) {
     console.log("getting episode data");
-    const episodeSlug = query.programSlug;
-    return [await getEpisodeData(`https://npo.nl/start/afspelen/${episodeSlug}`)];
+    return [await getEpisodeData(episodeSlug)];
   } else {
     throw new Error("Unknown url type");
   }
 }
 
-async function getEpisodeData(url) {
-  const embeddedJsonData = await getEmbededJsonData(url);
-  const dehydratedState = embeddedJsonData.props.pageProps.dehydratedState;
-  const episodeData = getDataFromQueries(dehydratedState.queries, "program:detail");
+async function getEpisodeData(episodeSlug) {
+  return toEpisodeData((await axios.get(`${api}/program-detail?slug=${episodeSlug}`)).data);
+}
 
+function toEpisodeData(episodeData) {
   return {
     productId: episodeData.productId,
-    url: `${url}/afspelen`,
+    url: `https://npo.nl/start/afspelen/${episodeData.slug}/afspelen`,
     series: episodeData.series.title,
     season: episodeData.season.seasonKey,
     title: episodeData.title,
