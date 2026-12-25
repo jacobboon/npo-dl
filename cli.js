@@ -2,7 +2,8 @@
 import { getEpisodesData, getInformation } from "./npo-dl.js";
 import { Command } from "commander";
 import { downloadFromID } from "./download.js";
-import { setVideoPath } from "./utils.js";
+import { getLibraryPath, moveToLibrary } from "./jellyfin.js";
+import { fileExists, setVideoPath } from "./utils.js";
 import process from "node:process";
 import { writeFile } from "node:fs";
 
@@ -13,7 +14,18 @@ program
   .description("CLI to download npo start episodes, seasons, or series")
   .version("1.1.1");
 
-async function processEpisodes(episodesData, keysOnly = false) {
+async function skipEpisodesInLibrary(episodesData, libraryDir) {
+  const missing = [];
+  for (const episodeData of episodesData) {
+    const video = getLibraryPath(libraryDir, episodeData) + ".mkv";
+    if (await fileExists(video)) console.log(`Already in the Jellyfin library: ${video}`);
+    else missing.push(episodeData);
+  }
+  return missing;
+}
+
+async function processEpisodes(episodesData, keysOnly = false, libraryDir = undefined) {
+  if (libraryDir && !keysOnly) episodesData = await skipEpisodesInLibrary(episodesData, libraryDir);
   console.log(`Processing ${episodesData.length} episode(s)...`);
 
   const informationPromises = [];
@@ -41,9 +53,10 @@ async function processEpisodes(episodesData, keysOnly = false) {
     // Download and decrypt videos
     console.log("Downloading and decrypting episodes...");
     const result = [];
-    for (const information of episodesInformation) {
+    for (const [i, information] of episodesInformation.entries()) {
       try {
-        result.push(await downloadFromID(information));
+        const video = await downloadFromID(information);
+        result.push(video && libraryDir ? await moveToLibrary(video, libraryDir, episodesData[i]) : video);
       } catch (error) {
         console.error(`✗ ${information.filename}: ${error.message}`);
         process.exitCode = 1;
@@ -59,6 +72,7 @@ program.command("download")
   .argument("<url>", "URL of the episode, season, or series")
   .option("-k, --keys-only", "retrieve DRM keys only (no download)")
   .option("-o, --output <dir>", "folder for the videos and cached keys", "./videos")
+  .option("-j, --jellyfin <dir>", "move finished videos to this Jellyfin shows folder, with metadata and thumbnail")
   .action(async (url, options) => {
     try {
       setVideoPath(options.output);
@@ -76,7 +90,7 @@ program.command("download")
 
       console.log(`Detected: ${contentType} (${episodesData.length} episode${episodesData.length > 1 ? "s" : ""})`);
 
-      const result = await processEpisodes(episodesData, options.keysOnly);
+      const result = await processEpisodes(episodesData, options.keysOnly, options.jellyfin);
 
       if (options.keysOnly) {
         console.log(`\n✓ Retrieved ${result.length} key(s)`);
@@ -116,6 +130,9 @@ Examples:
 
   # Download to another folder
   deno -A cli.js download -o ~/Videos/npo https://npo.nl/start/afspelen/sluipschutters_184
+
+  # Add to a Jellyfin library
+  deno -A cli.js download -j /media/tv https://npo.nl/start/afspelen/sluipschutters_184
 
   # Get DRM keys only (no download)
   deno -A cli.js download --keys-only https://npo.nl/start/afspelen/sluipschutters_184`,

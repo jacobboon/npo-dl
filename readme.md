@@ -63,6 +63,17 @@ videos and cached keys are saved in `./videos`, use `-o` to choose another folde
 deno cli.js download -o ~/Videos/npo <url>
 ```
 
+use `-j` to move finished videos to the shows folder of a Jellyfin library, as
+`<series>/Season XX/<episode>.mkv` with the metadata (`.nfo`) and thumbnail from
+NPO. episodes that are already in the library are skipped
+
+```bash
+deno cli.js download -j /media/tv <url>
+```
+
+the season and episode numbers are those of NPO, which can differ from TMDB and
+TVDB
+
 ## creating binary
 
 ```bash

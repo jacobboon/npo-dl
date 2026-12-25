@@ -23,6 +23,7 @@ deno test -A tests/unit.test.js
 - Output folder
 - Failed merges
 - Retries
+- Jellyfin library (file names, metadata, move)
 
 **Run in CI:** Automatically on every push to `main`
 

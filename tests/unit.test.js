@@ -3,8 +3,9 @@
  * Tests core functionality without requiring network access
  */
 
-import { assertEquals, assertRejects } from "@std/assert";
+import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { downloadFromID } from "../download.js";
+import { createNfo, getLibraryPath, moveToLibrary } from "../jellyfin.js";
 import { fileExists, getKeyPath, getVideoPath, retry, setVideoPath } from "../utils.js";
 
 // Mock data and functions
@@ -363,6 +364,46 @@ Deno.test("retry recovers from temporary failures and gives up on permanent ones
   const missing = Object.assign(new Error("not found"), { code: "ENOENT" });
   await assertRejects(() => retry(failUntil(Infinity, missing), [0, 0, 0]), Error, "not found");
   assertEquals(calls, 1);
+});
+
+/**
+ * Test: Jellyfin library
+ * Verifies the names, metadata and move that Jellyfin needs to show the right episode
+ */
+Deno.test("getLibraryPath keeps titles with illegal characters inside the season folder", () => {
+  const episodeData = { ...mockEpisodeData, series: "A/B", title: "Italië: Rome / #1", programKey: "12" };
+  assertEquals(getLibraryPath("/tv", episodeData), "/tv/A-B/Season 01/A-B - S01E12 - Italië - Rome - -1");
+});
+
+Deno.test("createNfo escapes text, uses the Dutch date and leaves out unknown fields", () => {
+  // 23:30 UTC on 29 December is 30 December in the Netherlands
+  const nfo = createNfo({
+    ...mockEpisodeData,
+    title: "Tom & <Jerry>",
+    broadcastDate: Date.UTC(2021, 11, 29, 23, 30) / 1000,
+  });
+  assertStringIncludes(nfo, "<title>Tom &amp; &lt;Jerry&gt;</title>");
+  assertStringIncludes(nfo, "<aired>2021-12-30</aired>");
+  assertStringIncludes(nfo, "<lockdata>true</lockdata>");
+  assertEquals(nfo.includes("plot"), false);
+});
+
+Deno.test("moveToLibrary removes the source only after the episode is in the library", async () => {
+  const tempDir = await Deno.makeTempDir();
+  const video = `${tempDir}/source.mkv`;
+  try {
+    await Deno.writeTextFile(video, "video");
+    // nothing listens on port 1, so the thumbnail fails
+    await assertRejects(() => moveToLibrary(video, tempDir, { ...mockEpisodeData, image: "http://127.0.0.1:1/a.jpg" }));
+    assertEquals(await fileExists(video), true);
+    assertEquals(await fileExists(getLibraryPath(tempDir, mockEpisodeData) + ".mkv"), false);
+
+    const result = await moveToLibrary(video, tempDir, mockEpisodeData);
+    assertEquals(await Deno.readTextFile(result), "video");
+    assertEquals(await fileExists(video), false);
+  } finally {
+    await Deno.remove(tempDir, { recursive: true });
+  }
 });
 
 console.log("✅ All unit tests passed!");

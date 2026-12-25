@@ -2,7 +2,7 @@ import { XMLParser } from "fast-xml-parser";
 import getWvKeys from "./getwvkeys.js";
 import { readFileSync, writeFile } from "node:fs";
 import process from "node:process";
-import { fileExists, getKeyPath } from "./utils.js";
+import { fileExists, getEpisodeNumbers, getKeyPath } from "./utils.js";
 import axios from "axios";
 
 const options = {
@@ -102,6 +102,10 @@ function toEpisodeData(episodeData) {
     season: episodeData.season.seasonKey,
     title: episodeData.title,
     programKey: episodeData.programKey,
+    plot: episodeData.synopsis?.long || episodeData.synopsis?.short || episodeData.synopsis?.brief,
+    broadcastDate: episodeData.firstBroadcastDate,
+    broadcaster: episodeData.broadcasters?.[0]?.name,
+    image: episodeData.images?.[0]?.url,
   };
 }
 
@@ -266,28 +270,12 @@ async function getWVKeys(pssh, customLicenseUrl) {
 }
 
 function generateFileName(episodeData) {
-  const rawSerie = episodeData.series;
-  const rawTitle = episodeData.title;
-  const rawNumber = episodeData.programKey;
-  const rawSeason = episodeData.season;
-
-  let filename = "";
-
-  filename += rawSerie + " - ";
-  // remove word "Seizoen" from rawSeason
-  const seasonNumber = parseInt(rawSeason.replace("Seizoen ", ""));
-  const episodeNumber = parseInt(
-    rawNumber.replace("Afl. ", "").split("•")[0],
-  );
+  const { season, episode } = getEpisodeNumbers(episodeData);
   // add season and episode number to filename formatted as SxxExx
-  filename += "S" + seasonNumber.toString().padStart(2, "0") + "E" +
-    episodeNumber.toString().padStart(2, "0") + " - ";
-  filename += rawTitle;
+  const filename = `${episodeData.series} - S${season}E${episode} - ${episodeData.title}`;
 
   // remove illegal characters from filename
-  filename = filename.replace(/[/\\?%*:|"<>]/g, "#");
-
-  return filename;
+  return filename.replace(/[/\\?%*:|"<>]/g, "#");
 }
 
 export { getCookie, getEpisodesData, getInformation };

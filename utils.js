@@ -70,8 +70,29 @@ async function retry(action, pauses) {
   return await action();
 }
 
+function getEpisodeNumbers({ season, programKey }) {
+  // remove the words "Seizoen" and "Afl."
+  const seasonNumber = parseInt(season.replace("Seizoen ", ""));
+  const episodeNumber = parseInt(programKey.replace("Afl. ", "").split("•")[0]);
+  return {
+    season: seasonNumber.toString().padStart(2, "0"),
+    episode: episodeNumber.toString().padStart(2, "0"),
+  };
+}
+
 function getKeyPath(filename) {
   return join(getVideoPath(), "/keys/", filename + ".json");
 }
 
-export { deleteFile, fileExists, getKeyPath, getVideoPath, parseBoolean, retry, runCommand, setVideoPath, sleep };
+export {
+  deleteFile,
+  fileExists,
+  getEpisodeNumbers,
+  getKeyPath,
+  getVideoPath,
+  parseBoolean,
+  retry,
+  runCommand,
+  setVideoPath,
+  sleep,
+};
