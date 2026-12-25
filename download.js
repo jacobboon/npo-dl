@@ -30,7 +30,7 @@ async function downloadFromID(information) {
     key = information.wideVineKeyResponse.toString();
   }
 
-  return await decryptFiles(filename, key);
+  return await decryptFiles(filename, key, information.subtitles ?? []);
 }
 
 async function downloadMpd(mpdUrl, filename) {
@@ -53,7 +53,7 @@ async function downloadMpd(mpdUrl, filename) {
   return await runCommand("yt-dlp", args, filename);
 }
 
-async function decryptFiles(filename, key) {
+async function decryptFiles(filename, key, subtitles) {
   //console.log(videoPath);
   const encryptedFilename = "encrypted#" + filename;
 
@@ -68,6 +68,7 @@ async function decryptFiles(filename, key) {
     mp4File,
     m4aFile,
     key,
+    subtitles,
   );
 
   await sleep(100);
@@ -80,24 +81,17 @@ async function decryptFiles(filename, key) {
   return resultFileName;
 }
 
-async function combineVideoAndAudio(filename, video, audio, key) {
+async function combineVideoAndAudio(filename, video, audio, key, subtitles) {
   const combinedFileName = videoPath + filename + ".mkv";
-  let args = ["-i", video, "-i", audio, "-c", "copy", combinedFileName];
-  if (key != null) {
-    args = [
-      "-decryption_key",
-      key,
-      "-i",
-      video,
-      "-decryption_key",
-      key,
-      "-i",
-      audio,
-      "-c",
-      "copy",
-      combinedFileName,
-    ];
-  }
+  const decrypt = key != null ? ["-decryption_key", key] : [];
+  // subtitles are unencrypted WebVTT files that ffmpeg reads straight from their URL
+  const args = [...decrypt, "-i", video, ...decrypt, "-i", audio];
+  subtitles.forEach(({ location }) => args.push("-i", location));
+  args.push("-map", "0:v", "-map", "1:a");
+  subtitles.forEach(({ iso, name }, i) => {
+    args.push("-map", `${i + 2}`, `-metadata:s:s:${i}`, `language=${iso}`, `-metadata:s:s:${i}`, `title=${name}`);
+  });
+  args.push("-c", "copy", combinedFileName);
   return await runCommand("ffmpeg", args, combinedFileName);
 }
 

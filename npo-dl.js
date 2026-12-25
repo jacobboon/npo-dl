@@ -214,6 +214,11 @@ async function getInformation(episodeData) {
     "filename": filename,
     "pssh": pssh,
     "mpdUrl": streamData["stream"]["streamURL"],
+    "subtitles": (streamData["assets"]?.["subtitles"] ?? []).map(({ iso, name, location }) => ({
+      iso,
+      name,
+      location,
+    })),
     "wideVineKeyResponse": null,
   };
 
